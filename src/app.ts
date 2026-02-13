@@ -1,0 +1,78 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { secureHeaders } from "hono/secure-headers";
+import { auth } from "./config/auth.js";
+import { env } from "./config/env.js";
+import { logger } from "./utils/logger.js";
+import { AppError } from "./utils/errors.js";
+import { health } from "./routes/health.route.js";
+
+// ─── Hono app types ─────────────────────────────────────────────────
+
+type AuthSession = typeof auth.$Infer.Session;
+
+interface AppEnv {
+  Variables: {
+    user: AuthSession["user"] | null;
+    session: AuthSession["session"] | null;
+  };
+}
+
+// ─── App setup ──────────────────────────────────────────────────────
+
+const app = new Hono<AppEnv>();
+
+// ─── Middleware ──────────────────────────────────────────────────────
+
+app.use("*", secureHeaders());
+
+app.use(
+  "/api/*",
+  cors({
+    origin: env.BETTER_AUTH_URL,
+    allowHeaders: ["Content-Type", "Authorization"],
+    allowMethods: ["POST", "GET", "OPTIONS", "PATCH", "DELETE"],
+    credentials: true,
+  }),
+);
+
+// ─── better-auth handler ────────────────────────────────────────────
+
+app.on(["POST", "GET"], "/api/v1/auth/*", (c) => {
+  return auth.handler(c.req.raw);
+});
+
+// ─── Session middleware ─────────────────────────────────────────────
+
+app.use("/api/*", async (c, next) => {
+  const session = await auth.api.getSession({
+    headers: c.req.raw.headers,
+  });
+  c.set("user", session?.user ?? null);
+  c.set("session", session?.session ?? null);
+  await next();
+});
+
+// ─── Routes ─────────────────────────────────────────────────────────
+
+app.route("/api/v1/health", health);
+
+// ─── Error handling ─────────────────────────────────────────────────
+
+app.onError((err, c) => {
+  if (err instanceof AppError) {
+    return c.json({ error: err.message }, { status: err.statusCode });
+  }
+
+  logger.error(err, "Unhandled error");
+  const message =
+    env.NODE_ENV === "production" ? "Internal server error" : err.message;
+  return c.json({ error: message }, { status: 500 });
+});
+
+app.notFound((c) => {
+  return c.json({ error: "Route not found" }, 404);
+});
+
+export { app };
+export type { AppEnv };
