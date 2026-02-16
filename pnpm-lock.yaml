@@ -44,9 +44,6 @@ importers:
       rss-parser:
         specifier: ^3.13.0
         version: 3.13.0
-      youtube-transcript:
-        specifier: ^1.2.1
-        version: 1.2.1
       zod:
         specifier: ^4.3.6
         version: 4.3.6
@@ -1818,10 +1815,6 @@ packages:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
 
-  youtube-transcript@1.2.1:
-    resolution: {integrity: sha512-TvEGkBaajKw+B6y91ziLuBLsa5cawgowou+Bk0ciGpjELDfAzSzTGXaZmeSSkUeknCPpEr/WGApOHDwV7V+Y9Q==}
-    engines: {node: '>=18.0.0'}
-
   zeptomatch@2.1.0:
     resolution: {integrity: sha512-KiGErG2J0G82LSpniV0CtIzjlJ10E04j02VOudJsPyPwNZgGnRKQy7I1R7GMyg/QswnE4l7ohSGrQbQbjXPPDA==}
 
@@ -3518,8 +3511,6 @@ snapshots:
   xmlhttprequest-ssl@2.0.0: {}
 
   yocto-queue@0.1.0: {}
-
-  youtube-transcript@1.2.1: {}
 
   zeptomatch@2.1.0:
     dependencies:

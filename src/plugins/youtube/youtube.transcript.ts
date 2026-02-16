@@ -1,42 +1,109 @@
-import { YoutubeTranscript } from "youtube-transcript";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { readFile, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import { logger } from "../../utils/logger.js";
+
+const execFileAsync = promisify(execFile);
 
 // ─── Extract Transcript from YouTube Video ───────────────────────
 
-export async function fetchTranscript(videoId: string) {
-  logger.info({ videoId }, "Fetching YouTube transcript");
+/**
+ * Fetch transcript using yt-dlp, which reliably handles YouTube's
+ * anti-bot protections for auto-generated subtitle extraction.
+ *
+ * Falls back gracefully to empty string if subtitles are unavailable.
+ */
+export async function fetchTranscript(videoId: string, lang: string = "en"): Promise<string> {
+  logger.info({ videoId, lang }, "Fetching YouTube transcript");
+
+  const tempFile = join(tmpdir(), `yt-sub-${randomUUID()}`);
+  const outputTemplate = tempFile; // yt-dlp appends .LANG.FORMAT
 
   try {
-    // Fallback chain from BUILD.md lines 414-419:
-    // 1. Manual subtitles in user's preferred language
-    // 2. Auto-generated subtitles in user's preferred language
-    // 3. Manual subtitles in any language
-    // 4. Auto-generated subtitles in any language
-    // 5. Title + description only (no subtitles available)
+    await execFileAsync("yt-dlp", [
+      "--write-auto-sub",
+      "--sub-lang", lang,
+      "--skip-download",
+      "--sub-format", "srv1",
+      "--no-warnings",
+      "--quiet",
+      "-o", outputTemplate,
+      `https://www.youtube.com/watch?v=${videoId}`,
+    ], { timeout: 30_000 });
 
-    // Try to fetch transcript
-    const transcript = await YoutubeTranscript.fetchTranscript(videoId);
+    // yt-dlp writes to <outputTemplate>.<lang>.srv1
+    const subFile = `${tempFile}.${lang}.srv1`;
 
-    if (transcript && transcript.length > 0) {
-      const fullText = transcript.map((t) => t.text).join(" ");
-      logger.info(
-        { videoId, transcriptLength: fullText.length },
-        "Transcript fetched successfully",
-      );
-      return fullText;
+    const xml = await readFile(subFile, "utf-8");
+
+    // Clean up temp file
+    await unlink(subFile).catch(() => {});
+
+    const transcript = parseCaptionXml(xml);
+
+    logger.info(
+      { videoId, transcriptLength: transcript.length, lang },
+      "Transcript fetched successfully",
+    );
+
+    return transcript;
+  } catch (error) {
+    // Clean up any temp files on error
+    await unlink(`${tempFile}.${lang}.srv1`).catch(() => {});
+
+    const message = error instanceof Error ? error.message : String(error);
+
+    // yt-dlp exits with error if no subtitles available — this is expected
+    if (message.includes("no subtitles") || message.includes("Subtitles")) {
+      logger.info({ videoId }, "No subtitles available for this video");
+      return "";
     }
 
-    logger.warn({ videoId }, "No transcript available, using title + description fallback");
-    return "";
-  } catch (error) {
-    logger.warn({ error, videoId }, "Failed to fetch transcript, will use fallback");
-
-    // Don't throw - return empty string so RSS data is still usable
+    logger.warn({ error: message, videoId }, "Failed to fetch transcript, will use fallback");
     return "";
   }
 }
 
-// ─── Helper: Clean Transcript for AI Processing ─────────────
+// ─── Parse Caption XML ──────────────────────────────────────────
+
+/**
+ * Parse YouTube srv1 caption XML into plain text.
+ *
+ * Format:
+ *   <transcript>
+ *     <text start="0.24" dur="4.079">There are three types...</text>
+ *   </transcript>
+ */
+function parseCaptionXml(xml: string): string {
+  const segments = xml.match(/<text[^>]*>([\s\S]*?)<\/text>/g) || [];
+
+  const texts = segments.map((segment) => {
+    const textMatch = segment.match(/<text[^>]*>([\s\S]*?)<\/text>/);
+    if (!textMatch || !textMatch[1]) return "";
+    return decodeHtmlEntities(textMatch[1]);
+  });
+
+  return texts.filter(Boolean).join(" ");
+}
+
+/**
+ * Decode common HTML entities found in YouTube captions.
+ */
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+}
+
+// ─── Clean Transcript for AI Processing ──────────────────────
 
 export function cleanTranscript(transcript: string): string {
   if (!transcript) return "";
@@ -46,10 +113,10 @@ export function cleanTranscript(transcript: string): string {
 
   // Remove common artifacts from auto-generated captions
   cleaned = cleaned
-    .replace(/\[Music\]/g, "")
-    .replace(/\[Applause\]/g, "")
-    .replace(/\[Laughter\]/g, "")
-    .replace(/\[inaudible\]/g, "");
+    .replace(/\[Music\]/gi, "")
+    .replace(/\[Applause\]/gi, "")
+    .replace(/\[Laughter\]/gi, "")
+    .replace(/\[inaudible\]/gi, "");
 
   return cleaned.trim();
 }
