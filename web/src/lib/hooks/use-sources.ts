@@ -37,8 +37,17 @@ export function useValidateSource() {
 export function useSubscribeToSource() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ pluginName, input }: { pluginName: string; input: string }) =>
-      subscribeToSource(pluginName, input),
+    mutationFn: ({
+      pluginName,
+      externalId,
+      displayName,
+      thumbnail,
+    }: {
+      pluginName: string;
+      externalId: string;
+      displayName: string;
+      thumbnail?: string;
+    }) => subscribeToSource(pluginName, externalId, displayName, thumbnail),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.sources.all });
     },

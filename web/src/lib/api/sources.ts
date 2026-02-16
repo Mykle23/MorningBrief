@@ -7,12 +7,15 @@ export interface Source {
   displayName: string;
   isActive: boolean;
   lastFetchedAt: string | null;
+  thumbnail: string | null;
   createdAt: string;
 }
 
 export interface SourceValidation {
   isValid: boolean;
   name?: string;
+  externalId?: string;
+  thumbnail?: string;
   error?: string;
 }
 
@@ -32,11 +35,13 @@ export async function validateSource(
 
 export async function subscribeToSource(
   pluginName: string,
-  input: string,
+  externalId: string,
+  displayName: string,
+  thumbnail?: string,
 ): Promise<Source> {
   return apiFetch<Source>("/sources/subscribe", {
     method: "POST",
-    body: JSON.stringify({ pluginName, input }),
+    body: JSON.stringify({ pluginName, externalId, displayName, thumbnail }),
   });
 }
 

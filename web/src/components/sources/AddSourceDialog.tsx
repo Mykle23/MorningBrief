@@ -21,8 +21,15 @@ export function AddSourceDialog({ onClose, onSourceAdded }: AddSourceDialogProps
   };
 
   const handleAdd = () => {
+    if (!validate.data?.isValid) return;
+
     subscribe.mutate(
-      { pluginName: "youtube", input: input.trim() },
+      {
+        pluginName: "youtube",
+        externalId: validate.data.externalId!,
+        displayName: validate.data.name!,
+        thumbnail: validate.data.thumbnail,
+      },
       {
         onSuccess: (source) => {
           onSourceAdded(source.id);
@@ -91,7 +98,11 @@ export function AddSourceDialog({ onClose, onSourceAdded }: AddSourceDialogProps
             <div className="flex items-center gap-2 rounded-md bg-green-50 p-3 text-sm text-green-800">
               <CheckCircle className="h-4 w-4 shrink-0" />
               <div className="flex items-center gap-2">
-                <Youtube className="h-4 w-4 text-red-500" />
+                {validate.data.thumbnail ? (
+                  <img src={validate.data.thumbnail} className="h-6 w-6 rounded-full" />
+                ) : (
+                  <Youtube className="h-4 w-4 text-red-500" />
+                )}
                 <span className="font-medium">{validate.data.name}</span>
               </div>
             </div>

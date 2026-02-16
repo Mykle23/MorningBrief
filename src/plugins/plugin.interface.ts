@@ -38,6 +38,8 @@ export interface ContentItem {
 export interface SourceValidation {
   isValid: boolean;
   name?: string; // resolved name (channel name, blog title, etc.)
+  externalId?: string; // canonical ID (channel ID, feed URL)
+  thumbnail?: string; // channel logo or image
   error?: string; // why it failed
 }
 

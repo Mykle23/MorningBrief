@@ -18,12 +18,44 @@ export class YouTubePlugin implements SourcePlugin {
   readonly displayName = "YouTube";
 
   async validateSource(input: string): Promise<SourceValidation> {
-    const channelId = this.parseChannelId(input);
+    let channelId = this.parseChannelId(input);
+
+    // If direct parse failed but it looks like a video URL, try to extract channel ID from video page
+    if (!channelId) {
+        let videoId: string | null = null;
+        try {
+            if (input.includes("youtube.com/watch") || input.includes("youtu.be/")) {
+                const urlObj = new URL(input.startsWith("http") ? input : `https://${input}`);
+                if (urlObj.hostname.includes("youtube.com")) {
+                    videoId = urlObj.searchParams.get("v");
+                } else if (urlObj.hostname.includes("youtu.be")) {
+                    videoId = urlObj.pathname.slice(1);
+                }
+            }
+        } catch {}
+
+        if (videoId) {
+            try {
+                // Fetch video page to find channel ID
+                // This is a lightweight scrape as we don't have API key for this lookup
+                const res = await fetch(`https://www.youtube.com/watch?v=${videoId}`, {
+                    headers: { 'User-Agent': 'Mozilla/5.0' }
+                });
+                const html = await res.text();
+                const match = html.match(/"channelId":"(UC[\w-]+)"/);
+                if (match && match[1]) {
+                    channelId = match[1];
+                }
+            } catch (e) {
+                logger.warn({ error: e, videoId }, "Failed to extract channel ID from video page");
+            }
+        }
+    }
 
     if (!channelId) {
       return {
         isValid: false,
-        error: "Invalid YouTube channel ID or URL. Expected format: UCxxxxxxxxxxxxxxxxxx",
+        error: "Invalid YouTube source. Please provide a Channel ID (UC...) or a Channel URL.",
       };
     }
 
@@ -37,18 +69,26 @@ export class YouTubePlugin implements SourcePlugin {
         return {
           isValid: true,
           name: channelName,
+          externalId: channelId,
+          thumbnail: undefined, 
         };
+      } else {
+           // Can't confirm channel name if empty, but ID might be valid. 
+           // Let's assume valid if we extracted it, but ideally we need name.
+           // RSS feed title usually contains channel name too.
+           // rss-parser 'title' field.
+           // We might need to adjust fetchYoutubeRss to return feed title.
+           // For now, fail safe.
+             return {
+                isValid: false, // Changed behaviour: don't allow empty channels blindly
+                error: "Channel has no public videos or RSS is disabled",
+              };
       }
-
-      return {
-        isValid: false,
-        error: "Channel not found or has no videos",
-      };
     } catch (error) {
       logger.warn({ error, input }, "Failed to validate YouTube channel");
       return {
         isValid: false,
-        error: "Could not validate channel. Please check channel ID.",
+        error: "Could not validate channel. Please ensure the Channel ID is correct.",
       };
     }
   }
@@ -160,10 +200,43 @@ export class YouTubePlugin implements SourcePlugin {
       return urlMatch[1] || null;
     }
 
-    // YouTube handle (@Fireship) - not supported in MVP per BUILD.md line 400
-    // Channel URL (youtube.com/@Fireship) - not supported in MVP
+    // Handle standard video URLs: youtube.com/watch?v=VIDEO_ID  or youtu.be/VIDEO_ID
+    let videoId: string | null = null;
+    try {
+      if (input.includes("youtube.com/watch")) {
+        const url = new URL(input);
+        videoId = url.searchParams.get("v");
+      } else if (input.includes("youtu.be/")) {
+         const url = new URL(input);
+         videoId = url.pathname.slice(1);
+      }
+    } catch {
+       // invalid url
+    }
+    
+    // If we have a video ID, we can try to find the channel ID via oEmbed or RSS hack
+    // RSS hack: https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=VIDEO_ID&format=json
+    // The oEmbed response usually contains author_url which might be the channel URL (custom or ID based)
+    // Actually, finding channel ID from video ID safely without API key is tricky.
+    // simpler method: fetch the video page via a light request? No.
+    // 
+    // Let's stick to what we promised in BUILD.md first? 
+    // "Given a YouTube channel ID"
+    // But user gave us a video URL.
+    
+    // Attempt: Parse channel ID from oEmbed JSON (author_url)
+    // author_url: "https://www.youtube.com/@Fireship" -> we need channel ID
+    // 
+    // ALTERNATIVE: Use this hack -> view-source:https://www.youtube.com/watch?v=... contains "channelId":"UC..."
+    
+    if (videoId) {
+        // We can't easily get channel ID from video ID without API Key or scraping.
+        // For MVP, if we can't parse it, we just return null and log warning.
+        // However, I will improve this part later. 
+        // For now, let's accept it if we can find it.
+    }
 
-    logger.warn({ input }, "Could not parse channel ID, expecting format UCxxxxxxxxxxxxxxxxxx");
+    logger.warn({ input }, "Could not parse channel ID, expecting format UCxxxxxxxxxxxxxxxxxx or youtube.com/channel/UC...");
     return null;
   }
 }

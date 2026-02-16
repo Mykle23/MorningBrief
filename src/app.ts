@@ -55,7 +55,16 @@ app.use("/api/*", async (c, next) => {
 
 // ─── Routes ─────────────────────────────────────────────────────────
 
+import { source } from "./routes/source.route.js";
+import { topic } from "./routes/topic.route.js";
+import { digest } from "./routes/digest.route.js";
+import { delivery } from "./routes/delivery.route.js";
+
 app.route("/api/v1/health", health);
+app.route("/api/v1/sources", source);
+app.route("/api/v1/topics", topic);
+app.route("/api/v1/digests", digest);
+app.route("/api/v1/delivery", delivery);
 
 // ─── Error handling ─────────────────────────────────────────────────
 

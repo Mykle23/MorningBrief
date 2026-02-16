@@ -27,7 +27,15 @@ export function SourceCard({
   return (
     <div className="border-border flex items-center justify-between rounded-lg border p-4">
       <div className="flex items-center gap-3">
-        <PluginIcon pluginName={source.pluginName} />
+        {source.thumbnail ? (
+          <img
+            src={source.thumbnail}
+            alt={source.displayName}
+            className="h-10 w-10 rounded-full object-cover"
+          />
+        ) : (
+          <PluginIcon pluginName={source.pluginName} />
+        )}
         <div>
           <h3 className="text-sm font-medium">{source.displayName}</h3>
           {usedInTopics && usedInTopics.length > 0 && (
