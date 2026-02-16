@@ -29,8 +29,8 @@ app.use("*", secureHeaders());
 app.use(
   "/api/*",
   cors({
-    origin: env.BETTER_AUTH_URL,
-    allowHeaders: ["Content-Type", "Authorization"],
+    origin: ["http://localhost:5173", env.BETTER_AUTH_URL],
+    allowHeaders: ["Content-Type", "Authorization", "Cookie"],
     allowMethods: ["POST", "GET", "OPTIONS", "PATCH", "DELETE"],
     credentials: true,
   }),

@@ -12,7 +12,8 @@ export async function apiFetch<T>(
   path: string,
   options?: RequestInit,
 ): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
+  const baseUrl = import.meta.env.VITE_API_URL || "http://localhost:3001/api/v1";
+  const res = await fetch(`${baseUrl}${path}`, {
     ...options,
     credentials: "include",
     headers: {

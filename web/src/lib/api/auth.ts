@@ -1,47 +1,11 @@
-import { apiFetch } from "./client";
+import { createAuthClient } from "better-auth/react";
 
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  language: string;
-  summaryLength: string;
-  userContext: string | null;
-  telegramChatId: string | null;
-  createdAt: string;
-}
+const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:3001/api/v1";
+const url = new URL(apiUrl);
+const origin = url.origin; // http://localhost:3001
+const path = url.pathname; // /api/v1 (or /api/v1/)
 
-export interface Session {
-  user: User;
-  session: { id: string; expiresAt: string };
-}
-
-export async function getSession(): Promise<Session | null> {
-  try {
-    return await apiFetch<Session>("/auth/session");
-  } catch {
-    return null;
-  }
-}
-
-export async function signIn(email: string, password: string): Promise<Session> {
-  return apiFetch<Session>("/auth/sign-in", {
-    method: "POST",
-    body: JSON.stringify({ email, password }),
-  });
-}
-
-export async function signUp(
-  name: string,
-  email: string,
-  password: string,
-): Promise<Session> {
-  return apiFetch<Session>("/auth/sign-up", {
-    method: "POST",
-    body: JSON.stringify({ name, email, password }),
-  });
-}
-
-export async function signOut(): Promise<void> {
-  await apiFetch("/auth/sign-out", { method: "POST" });
-}
+export const authClient = createAuthClient({
+  baseURL: origin,
+  basePath: `${path.replace(/\/$/, "")}/auth`, // /api/v1/auth
+});

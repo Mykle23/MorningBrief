@@ -6,13 +6,24 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import {
-  getSession,
-  signIn as apiSignIn,
-  signUp as apiSignUp,
-  signOut as apiSignOut,
-  type User,
-} from "./api/auth";
+import { authClient } from "./api/auth";
+
+// Define a local User type compatible with better-auth or infer it if possible
+// better-auth client returns user with specific fields including id, email, name, etc.
+// Adjust this interface based on your actual schema if needed.
+interface User {
+  id: string;
+  name: string;
+  email: string;
+  language?: string;
+  summaryLength?: string;
+  userContext?: string | null;
+  telegramChatId?: string | null;
+  createdAt?: Date | string;
+  image?: string | null;
+  emailVerified?: boolean;
+  updatedAt?: Date | string;
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -30,26 +41,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    getSession()
-      .then((session) => setUser(session?.user ?? null))
-      .finally(() => setIsLoading(false));
+    // Initial session check
+    const checkSession = async () => {
+      try {
+        const { data } = await authClient.getSession();
+        setUser((data?.user as User) ?? null);
+      } catch (error) {
+        console.error("Failed to get session", error);
+        setUser(null);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    checkSession();
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const session = await apiSignIn(email, password);
-    setUser(session.user);
+    const { error } = await authClient.signIn.email({
+      email,
+      password,
+    });
+
+    if (error) {
+      throw error;
+    }
+
+    // After sign in, get session to be sure or use returned data if sufficient
+    // authClient.signIn usually sets the session cookie.
+    // Fetching session again to ensure state consistency is safer.
+    const session = await authClient.getSession();
+    setUser((session.data?.user as User) ?? null);
   }, []);
 
   const signUp = useCallback(
     async (name: string, email: string, password: string) => {
-      const session = await apiSignUp(name, email, password);
-      setUser(session.user);
+      const { error } = await authClient.signUp.email({
+        email,
+        password,
+        name,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      // Similarly, update user state
+      const session = await authClient.getSession();
+      setUser((session.data?.user as User) ?? null);
     },
     [],
   );
 
   const signOut = useCallback(async () => {
-    await apiSignOut();
+    await authClient.signOut();
     setUser(null);
   }, []);
 
