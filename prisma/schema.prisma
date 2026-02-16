@@ -10,16 +10,24 @@ datasource db {
 // ─── better-auth tables ─────────────────────────────────────────────
 
 model User {
-  id            String    @id @default(uuid())
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id              String    @id @default(uuid())
+  name            String
+  email           String    @unique
+  emailVerified   Boolean   @default(false)
+  image           String?
+  // Custom fields for MorningBrief
+  language        String    @default("en")
+  summaryLength   String    @default("medium")    // "short" | "medium" | "detailed"
+  userContext     String?                         // "I'm a software engineer focused on TypeScript"
+  telegramChatId  String?   @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  sessions Session[]
-  accounts Account[]
+  sessions      Session[]
+  accounts      Account[]
+  topics        Topic[]
+  userSources   UserSource[]
+  digests      Digest[]
 }
 
 model Session {
@@ -56,6 +64,144 @@ model Verification {
   identifier String
   value      String
   expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+// ─── Application tables ────────────────────────────────────────────
+
+model Topic {
+  id                String    @id @default(uuid())
+  userId            String
+  name              String
+  schedule          String    // cron: "0 7 * * *"
+  timezone          String    // "Europe/Madrid"
+  aiInstructions    String?    // "Focus on practical code examples"
+  isActive          Boolean   @default(true)
+  lastDigestAt      DateTime?
+  triggerScheduleId String?    // Trigger.dev schedule ID for updates/deletes
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topicSources TopicSource[]
+  digests    Digest[]
+
+  @@index([userId, isActive])
+}
+
+model Source {
+  id                   String    @id @default(uuid())
+  pluginName           String    // "youtube", "rss", "gmail"
+  externalId           String    // channel ID, feed URL
+  displayName          String
+  config               String?    // JSON, plugin-specific
+  isActive             Boolean   @default(true)
+  lastFetchedAt        DateTime?
+  consecutiveFailures  Int       @default(0)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  contentItems   ContentItem[]
+  userSources   UserSource[]
+  topicSources  TopicSource[]
+
+  @@unique([pluginName, externalId])
+}
+
+model UserSource {
+  id        String    @id @default(uuid())
+  userId    String
+  sourceId  String
+  createdAt DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source Source @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceId])
+}
+
+model TopicSource {
+  topicId  String
+  sourceId String
+
+  topic  Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  source Source @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@id([topicId, sourceId])
+  @@index([topicId])
+}
+
+model ContentItem {
+  id          String    @id @default(uuid())
+  sourceId    String
+  externalId  String    // YouTube video ID
+  title       String
+  url         String
+  author      String
+  publishedAt DateTime
+  content     String    // raw transcript, cleaned after 30 days
+  contentType String    // "video", "article", "newsletter", "post"
+  thumbnail   String?
+  duration    Int?       // seconds
+  metadata    String?    // JSON
+  fetchedAt   DateTime  @default(now())
+
+  source    Source     @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  summaries Summary[]
+  digestItems DigestItem[]
+
+  @@unique([sourceId, externalId])
+  @@index([sourceId, publishedAt])
+}
+
+model Summary {
+  id               String    @id @default(uuid())
+  contentItemId    String
+  language         String    // "en", "es"
+  length           String    // "short", "medium", "detailed"
+  instructionsHash String?    // SHA-256 of userContext+topicInstructions, null = default
+  summary          String
+  timeSavedSeconds Int
+  createdAt        DateTime  @default(now())
+
+  contentItem ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  digestItems DigestItem[]
+
+  @@unique([contentItemId, language, length, instructionsHash])
+}
+
+model Digest {
+  id            String    @id @default(uuid())
+  userId        String
+  topicId       String
+  itemCount     Int
+  totalTimeSaved Int
+  deliveredVia  String?    // "telegram", "email"
+  deliveredAt   DateTime?
+  periodStart   DateTime
+  periodEnd     DateTime
+  status        String    // "pending", "summarizing", "delivered", "failed"
+  errorMessage  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic      @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  digestItems DigestItem[]
+
+  @@index([userId, topicId, status])
+  @@index([userId, createdAt])
+}
+
+model DigestItem {
+  digestId      String
+  contentItemId String
+  summaryId     String?
+
+  digest  Digest      @relation(fields: [digestId], references: [id], onDelete: Cascade)
+  contentItem ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  summary     Summary?   @relation(fields: [summaryId], references: [id])
+
+  @@id([digestId, contentItemId])
 }

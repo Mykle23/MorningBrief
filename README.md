@@ -459,10 +459,10 @@ All settings are managed through environment variables.
 
 The core pipeline: fetch YouTube content, summarize with AI, deliver via Telegram.
 
-- [ ] Project scaffold (Hono, TypeScript, Prisma, SQLite)
-- [ ] Auth via better-auth (register, login, sessions)
-- [ ] Database schema + seed data
-- [ ] YouTube plugin (rss-parser + youtube-transcript)
+- [x] Project scaffold (Hono, TypeScript, Prisma, SQLite)
+- [x] Auth via better-auth (register, login, sessions)
+- [x] Database schema + seed data
+- [x] YouTube plugin (rss-parser + youtube-transcript)
 - [ ] Content fetcher job (Trigger.dev, every 4h)
 - [ ] AI summarizer (openai SDK ? MultiRouter AI + summary caching)
 - [ ] Digest builder job (Trigger.dev, per-topic cron)

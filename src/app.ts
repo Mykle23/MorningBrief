@@ -61,13 +61,13 @@ app.route("/api/v1/health", health);
 
 app.onError((err, c) => {
   if (err instanceof AppError) {
-    return c.json({ error: err.message }, { status: err.statusCode });
+    return c.json({ error: err.message }, { status: err.statusCode as any });
   }
 
   logger.error(err, "Unhandled error");
   const message =
     env.NODE_ENV === "production" ? "Internal server error" : err.message;
-  return c.json({ error: message }, { status: 500 });
+  return c.json({ error: message });
 });
 
 app.notFound((c) => {
